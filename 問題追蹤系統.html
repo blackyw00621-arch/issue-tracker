@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>問題追蹤系統</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%97%82%EF%B8%8F%3C/text%3E%3C/svg%3E">
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
+<style>
+  :root {
+    --bg: #f4f2ee;
+    --surface: #ffffff;
+    --surface-alt: #ebe7df;
+    --border: #dcd6ca;
+    --text: #201f1c;
+    --text-muted: #706a5d;
+    --accent: #35519e;
+    --accent-soft: #e7ebf7;
+    --accent-text: #ffffff;
+    --red: #a8271e;
+    --red-bg: #fbe5e2;
+    --amber: #8f5e0a;
+    --amber-bg: #faf0d8;
+    --green: #1e6b45;
+    --green-bg: #e1f2e7;
+    --danger: #a8271e;
+    --shadow: 0 1px 2px rgba(30,25,15,0.06), 0 4px 14px rgba(30,25,15,0.05);
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17181b;
+      --surface: #212226;
+      --surface-alt: #2a2b30;
+      --border: #383a40;
+      --text: #ece9e2;
+      --text-muted: #9c988e;
+      --accent: #7d99e8;
+      --accent-soft: #26304a;
+      --accent-text: #12141a;
+      --red: #f2938c;
+      --red-bg: #3a2320;
+      --amber: #e0b256;
+      --amber-bg: #3a2f16;
+      --green: #7bcf9e;
+      --green-bg: #1c3527;
+      --danger: #f2938c;
+      --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 4px 14px rgba(0,0,0,0.25);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", "Segoe UI", sans-serif;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, textarea, select { font-family: inherit; font-size: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .num { font-variant-numeric: tabular-nums; }
+  .screen { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .card {
+    width: 100%;
+    max-width: 420px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 32px 28px;
+  }
+  .card h1 { font-size: 1.3em; margin: 0 0 6px; text-wrap: balance; }
+  .card p.desc { color: var(--text-muted); font-size: 0.92em; margin: 0 0 20px; }
+  label { display: block; font-size: 0.85em; color: var(--text-muted); margin: 14px 0 6px; }
+  label:first-of-type { margin-top: 0; }
+  input[type=email], input[type=password], input[type=text], textarea, select {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
+  }
+  textarea { resize: vertical; min-height: 60px; }
+  .primary-btn {
+    width: 100%;
+    margin-top: 18px;
+    padding: 11px 16px;
+    border: none;
+    border-radius: 8px;
+    background: var(--accent);
+    color: var(--accent-text);
+    font-weight: 600;
+  }
+  .primary-btn:hover { filter: brightness(1.08); }
+  .text-link {
+    background: none; border: none; color: var(--accent);
+    font-size: 0.85em; padding: 0; text-decoration: underline;
+  }
+  .error-msg { color: var(--danger); font-size: 0.85em; margin-top: 10px; min-height: 1.2em; }
+  .foot-link { text-align: center; margin-top: 18px; }
+
+  #setup-screen textarea { min-height: 140px; font-family: Consolas, "SFMono-Regular", monospace; font-size: 0.85em; }
+  .setup-steps { background: var(--surface-alt); border-radius: 8px; padding: 12px 16px; font-size: 0.85em; color: var(--text-muted); margin-bottom: 16px; }
+  .setup-steps ol { margin: 6px 0 0; padding-left: 1.2em; }
+  .setup-steps li { margin: 4px 0; }
+
+  #main-screen { display: none; max-width: 860px; margin: 0 auto; padding: 20px 16px 60px; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+  .topbar h1 { font-size: 1.25em; margin: 0; text-wrap: balance; }
+  .topbar .who { display: flex; align-items: center; gap: 10px; font-size: 0.82em; color: var(--text-muted); }
+
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px; }
+  .stat-tile {
+    background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--tile-color, var(--border));
+    border-radius: var(--radius); padding: 12px 14px; text-align: left;
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .stat-tile.active { box-shadow: 0 0 0 2px var(--tile-color, var(--accent)) inset; }
+  .stat-tile .n { font-size: 1.6em; font-weight: 700; }
+  .stat-tile .l { font-size: 0.78em; color: var(--text-muted); }
+  .stat-tile.red { --tile-color: var(--red); }
+  .stat-tile.amber { --tile-color: var(--amber); }
+  .stat-tile.green { --tile-color: var(--green); }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+  .seg { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg button { background: var(--surface); border: none; padding: 7px 13px; font-size: 0.85em; border-right: 1px solid var(--border); color: var(--text-muted); }
+  .seg button:last-child { border-right: none; }
+  .seg button.active { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+  .controls select { width: auto; padding: 7px 10px; font-size: 0.85em; }
+
+  .add-form { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 16px; margin-bottom: 20px; display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+  .add-form select { width: auto; min-width: 140px; }
+  .add-form textarea { flex: 1; min-width: 200px; min-height: 42px; }
+  .add-form button { padding: 10px 18px; border: none; border-radius: 8px; background: var(--accent); color: var(--accent-text); font-weight: 600; white-space: nowrap; }
+  .add-form button:hover { filter: brightness(1.08); }
+
+  .list { display: flex; flex-direction: column; gap: 10px; }
+  .item { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 16px; }
+  .item-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .badge { display: inline-flex; align-items: center; padding: 3px 12px; border-radius: 999px; font-size: 0.82em; font-weight: 600; white-space: nowrap; border: none; }
+  .badge.red { background: var(--red-bg); color: var(--red); }
+  .badge.amber { background: var(--amber-bg); color: var(--amber); }
+  .badge.green { background: var(--green-bg); color: var(--green); }
+  .cat-tag { font-size: 0.78em; color: var(--text-muted); background: var(--surface-alt); padding: 3px 10px; border-radius: 999px; }
+  .item-time { font-size: 0.76em; color: var(--text-muted); margin-left: auto; }
+  .item-content { white-space: pre-wrap; word-break: break-word; }
+  .item-note { margin-top: 6px; font-size: 0.88em; color: var(--text-muted); border-left: 3px solid var(--border); padding-left: 10px; white-space: pre-wrap; }
+  .item-actions { display: flex; gap: 14px; margin-top: 10px; }
+  .item-actions button { background: none; border: none; padding: 0; font-size: 0.82em; color: var(--text-muted); text-decoration: underline; }
+  .item-actions button:hover { color: var(--accent); }
+  .item-actions button.del:hover { color: var(--danger); }
+  .item.done { opacity: 0.72; }
+
+  .edit-box textarea { width: 100%; margin-bottom: 8px; }
+  .edit-actions { display: flex; gap: 8px; }
+  .edit-actions button { padding: 7px 14px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); font-size: 0.85em; }
+  .edit-actions button.save { background: var(--accent); color: var(--accent-text); border: none; font-weight: 600; }
+
+  .empty-msg { text-align: center; color: var(--text-muted); padding: 40px 0; font-size: 0.9em; }
+
+  @media (max-width: 520px) {
+    .stats { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .stat-tile { padding: 8px 8px; }
+    .stat-tile .n { font-size: 1.3em; }
+    .add-form { flex-direction: column; }
+    .add-form select, .add-form textarea, .add-form button { width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<div id="setup-screen" class="screen">
+  <div class="card">
+    <h1>連接資料庫</h1>
+    <p class="desc">貼上你在 Firebase 專案取得的設定物件，只需在每台裝置第一次使用時做一次。</p>
+    <div class="setup-steps">
+      設定物件長得像這樣，複製整段貼進下面：
+      <ol>
+        <li>Firebase 主控台 → 專案設定 → 一般</li>
+        <li>往下捲到「你的應用程式」，選網頁 App</li>
+        <li>複製 <code>firebaseConfig = { ... }</code> 裡的內容</li>
+      </ol>
+    </div>
+    <textarea id="config-input" placeholder='{ "apiKey": "...", "authDomain": "...", "projectId": "...", ... }'></textarea>
+    <button class="primary-btn" id="save-config-btn">儲存並繼續</button>
+    <div class="error-msg" id="setup-error"></div>
+  </div>
+</div>
+
+<div id="login-screen" class="screen" style="display:none;">
+  <div class="card">
+    <h1>登入</h1>
+    <p class="desc">使用你在 Firebase Authentication 建立的帳號密碼登入。</p>
+    <label for="login-email">電子郵件</label>
+    <input type="email" id="login-email" autocomplete="username">
+    <label for="login-password">密碼</label>
+    <input type="password" id="login-password" autocomplete="current-password">
+    <button class="primary-btn" id="login-btn">登入</button>
+    <div class="error-msg" id="login-error"></div>
+    <div class="foot-link"><button class="text-link" id="reset-config-btn">更換資料庫設定</button></div>
+  </div>
+</div>
+
+<div id="main-screen">
+  <div class="topbar">
+    <h1>問題追蹤系統</h1>
+    <div class="who">
+      <span id="user-email"></span>
+      <button class="text-link" id="logout-btn">登出</button>
+    </div>
+  </div>
+
+  <div class="stats">
+    <button class="stat-tile red" data-status="open">
+      <span class="n num" id="count-open">0</span>
+      <span class="l">未處理</span>
+    </button>
+    <button class="stat-tile amber" data-status="pending">
+      <span class="n num" id="count-pending">0</span>
+      <span class="l">待確認</span>
+    </button>
+    <button class="stat-tile green" data-status="done">
+      <span class="n num" id="count-done">0</span>
+      <span class="l">已結案</span>
+    </button>
+  </div>
+
+  <div class="controls">
+    <div class="seg" id="status-filter">
+      <button data-status="all" class="active">全部</button>
+      <button data-status="open">未處理</button>
+      <button data-status="pending">待確認</button>
+      <button data-status="done">已結案</button>
+    </div>
+    <select id="category-filter">
+      <option value="all">全部分類</option>
+    </select>
+  </div>
+
+  <div class="add-form">
+    <select id="new-category"></select>
+    <textarea id="new-content" placeholder="輸入問題或代辦內容…" rows="1"></textarea>
+    <button id="add-btn">加入</button>
+  </div>
+
+  <div class="list" id="list"></div>
+  <div class="empty-msg" id="empty-msg" style="display:none;">目前沒有符合篩選條件的項目</div>
+</div>
+
+<script>
+const CATEGORIES = ['產線人員問題','反應給老闆的問題','現場問題','線控問題','包材備料問題','副理經理代辦事項'];
+const STATUS_META = {
+  open:    { label: '未處理', badge: 'red',   next: 'pending' },
+  pending: { label: '待確認', badge: 'amber', next: 'done' },
+  done:    { label: '已結案', badge: 'green', next: 'open' }
+};
+const CONFIG_KEY = 'itc_firebase_config';
+
+const el = id => document.getElementById(id);
+const setupScreen = el('setup-screen');
+const loginScreen = el('login-screen');
+const mainScreen = el('main-screen');
+
+let db, auth;
+let allItems = [];
+let statusFilter = 'all';
+let categoryFilter = 'all';
+let unsubscribeSnapshot = null;
+
+function populateCategorySelects() {
+  const filterSel = el('category-filter');
+  const newSel = el('new-category');
+  CATEGORIES.forEach(c => {
+    const o1 = document.createElement('option'); o1.value = c; o1.textContent = c;
+    filterSel.appendChild(o1);
+    const o2 = document.createElement('option'); o2.value = c; o2.textContent = c;
+    newSel.appendChild(o2);
+  });
+}
+populateCategorySelects();
+
+function showScreen(name) {
+  setupScreen.style.display = name === 'setup' ? 'flex' : 'none';
+  loginScreen.style.display = name === 'login' ? 'flex' : 'none';
+  mainScreen.style.display = name === 'main' ? 'block' : 'none';
+}
+
+function initFirebase(config) {
+  try {
+    if (!firebase.apps.length) firebase.initializeApp(config);
+    db = firebase.firestore();
+    auth = firebase.auth();
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function friendlyAuthError(code) {
+  const map = {
+    'auth/invalid-email': '電子郵件格式不正確',
+    'auth/user-not-found': '找不到這個帳號',
+    'auth/wrong-password': '密碼錯誤',
+    'auth/invalid-credential': '帳號或密碼錯誤',
+    'auth/too-many-requests': '嘗試次數過多，請稍後再試',
+    'auth/network-request-failed': '網路連線失敗，請檢查網路'
+  };
+  return map[code] || ('登入失敗：' + code);
+}
+
+// ---- Setup screen ----
+function extractConfigObject(text) {
+  const idx = text.indexOf('firebaseConfig');
+  const start = text.indexOf('{', idx >= 0 ? idx : 0);
+  if (start === -1) return null;
+  let depth = 0;
+  for (let i = start; i < text.length; i++) {
+    if (text[i] === '{') depth++;
+    else if (text[i] === '}') {
+      depth--;
+      if (depth === 0) return text.slice(start, i + 1);
+    }
+  }
+  return null;
+}
+
+el('save-config-btn').addEventListener('click', () => {
+  const raw = el('config-input').value.trim();
+  const errEl = el('setup-error');
+  errEl.textContent = '';
+  if (!raw) { errEl.textContent = '請先貼上設定內容'; return; }
+  const objText = extractConfigObject(raw) || raw;
+  let parsed;
+  try {
+    parsed = JSON.parse(objText);
+  } catch (e1) {
+    try {
+      parsed = new Function('return (' + objText + ')')();
+    } catch (e2) {
+      errEl.textContent = '格式看起來不太對，請重新完整複製貼上';
+      return;
+    }
+  }
+  if (!parsed || !parsed.apiKey || !parsed.projectId) {
+    errEl.textContent = '設定內容不完整，請確認有複製到完整物件';
+    return;
+  }
+  if (!initFirebase(parsed)) {
+    errEl.textContent = '無法連接，請確認設定內容正確';
+    return;
+  }
+  localStorage.setItem(CONFIG_KEY, JSON.stringify(parsed));
+  attachAuthListener();
+});
+
+el('reset-config-btn').addEventListener('click', () => {
+  localStorage.removeItem(CONFIG_KEY);
+  location.reload();
+});
+
+// ---- Login screen ----
+el('login-btn').addEventListener('click', () => {
+  const email = el('login-email').value.trim();
+  const password = el('login-password').value;
+  const errEl = el('login-error');
+  errEl.textContent = '';
+  if (!email || !password) { errEl.textContent = '請輸入電子郵件與密碼'; return; }
+  auth.signInWithEmailAndPassword(email, password).catch(err => {
+    errEl.textContent = friendlyAuthError(err.code);
+  });
+});
+[el('login-email'), el('login-password')].forEach(inp => {
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') el('login-btn').click(); });
+});
+
+el('logout-btn').addEventListener('click', () => {
+  auth.signOut();
+});
+
+function attachAuthListener() {
+  auth.onAuthStateChanged(user => {
+    if (user) {
+      el('user-email').textContent = user.email;
+      showScreen('main');
+      startListening();
+    } else {
+      if (unsubscribeSnapshot) { unsubscribeSnapshot(); unsubscribeSnapshot = null; }
+      showScreen('login');
+    }
+  });
+}
+
+// ---- Main app ----
+function startListening() {
+  if (unsubscribeSnapshot) unsubscribeSnapshot();
+  unsubscribeSnapshot = db.collection('issues').orderBy('createdAt', 'desc')
+    .onSnapshot(snap => {
+      allItems = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      render();
+    }, err => {
+      console.error(err);
+    });
+}
+
+el('status-filter').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-status]');
+  if (!btn) return;
+  statusFilter = btn.dataset.status;
+  [...el('status-filter').children].forEach(b => b.classList.toggle('active', b === btn));
+  document.querySelectorAll('.stat-tile').forEach(t => t.classList.toggle('active', t.dataset.status === statusFilter));
+  render();
+});
+
+document.querySelectorAll('.stat-tile').forEach(tile => {
+  tile.addEventListener('click', () => {
+    const s = tile.dataset.status;
+    statusFilter = (statusFilter === s) ? 'all' : s;
+    const segBtn = el('status-filter').querySelector(`button[data-status="${statusFilter}"]`) || el('status-filter').querySelector('button[data-status="all"]');
+    [...el('status-filter').children].forEach(b => b.classList.toggle('active', b === segBtn));
+    document.querySelectorAll('.stat-tile').forEach(t => t.classList.toggle('active', t.dataset.status === statusFilter));
+    render();
+  });
+});
+
+el('category-filter').addEventListener('change', () => {
+  categoryFilter = el('category-filter').value;
+  render();
+});
+
+el('add-btn').addEventListener('click', addItem);
+el('new-content').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); addItem(); }
+});
+
+function addItem() {
+  const category = el('new-category').value;
+  const content = el('new-content').value.trim();
+  if (!content) return;
+  db.collection('issues').add({
+    category, content, note: '', status: 'open',
+    createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+  });
+  el('new-content').value = '';
+}
+
+function cycleStatus(item) {
+  const next = STATUS_META[item.status].next;
+  db.collection('issues').doc(item.id).update({
+    status: next,
+    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+  });
+}
+
+function deleteItem(id) {
+  if (!confirm('確定要刪除這筆項目嗎？')) return;
+  db.collection('issues').doc(id).delete();
+}
+
+function saveEdit(id, content, note) {
+  db.collection('issues').doc(id).update({
+    content, note,
+    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+  });
+}
+
+function fmtTime(ts) {
+  if (!ts || !ts.toDate) return '';
+  return ts.toDate().toLocaleString('zh-TW', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+}
+
+let editingId = null;
+
+function render() {
+  const counts = { open: 0, pending: 0, done: 0 };
+  allItems.forEach(it => { if (counts[it.status] !== undefined) counts[it.status]++; });
+  el('count-open').textContent = counts.open;
+  el('count-pending').textContent = counts.pending;
+  el('count-done').textContent = counts.done;
+
+  let items = allItems.filter(it =>
+    (statusFilter === 'all' || it.status === statusFilter) &&
+    (categoryFilter === 'all' || it.category === categoryFilter)
+  );
+
+  const unresolved = items.filter(it => it.status !== 'done')
+    .sort((a, b) => (a.createdAt?.seconds || 0) - (b.createdAt?.seconds || 0));
+  const resolved = items.filter(it => it.status === 'done')
+    .sort((a, b) => (b.updatedAt?.seconds || 0) - (a.updatedAt?.seconds || 0));
+  items = [...unresolved, ...resolved];
+
+  const list = el('list');
+  list.innerHTML = '';
+  el('empty-msg').style.display = items.length === 0 ? 'block' : 'none';
+
+  items.forEach(it => {
+    const meta = STATUS_META[it.status] || STATUS_META.open;
+    const wrap = document.createElement('div');
+    wrap.className = 'item' + (it.status === 'done' ? ' done' : '');
+
+    if (editingId === it.id) {
+      wrap.innerHTML = `
+        <div class="item-top">
+          <span class="cat-tag">${it.category}</span>
+        </div>
+        <div class="edit-box">
+          <textarea class="edit-content" rows="2">${it.content}</textarea>
+          <textarea class="edit-note" rows="2" placeholder="備註…">${it.note || ''}</textarea>
+          <div class="edit-actions">
+            <button class="save">儲存</button>
+            <button class="cancel">取消</button>
+          </div>
+        </div>`;
+      wrap.querySelector('.save').addEventListener('click', () => {
+        const c = wrap.querySelector('.edit-content').value.trim();
+        const n = wrap.querySelector('.edit-note').value.trim();
+        if (!c) return;
+        saveEdit(it.id, c, n);
+        editingId = null;
+      });
+      wrap.querySelector('.cancel').addEventListener('click', () => { editingId = null; render(); });
+    } else {
+      wrap.innerHTML = `
+        <div class="item-top">
+          <button class="badge ${meta.badge} status-btn">${meta.label}</button>
+          <span class="cat-tag">${it.category}</span>
+          <span class="item-time">${fmtTime(it.createdAt)}</span>
+        </div>
+        <div class="item-content"></div>
+        ${it.note ? `<div class="item-note"></div>` : ''}
+        <div class="item-actions">
+          <button class="edit">編輯</button>
+          <button class="del">刪除</button>
+        </div>`;
+      wrap.querySelector('.item-content').textContent = it.content;
+      if (it.note) wrap.querySelector('.item-note').textContent = it.note;
+      wrap.querySelector('.status-btn').addEventListener('click', () => cycleStatus(it));
+      wrap.querySelector('.edit').addEventListener('click', () => { editingId = it.id; render(); });
+      wrap.querySelector('.del').addEventListener('click', () => deleteItem(it.id));
+    }
+    list.appendChild(wrap);
+  });
+}
+
+// ---- Boot ----
+(function boot() {
+  const saved = localStorage.getItem(CONFIG_KEY);
+  if (saved) {
+    try {
+      const config = JSON.parse(saved);
+      if (initFirebase(config)) {
+        attachAuthListener();
+        return;
+      }
+    } catch (e) {}
+  }
+  showScreen('setup');
+})();
+</script>
+</body>
+</html>
